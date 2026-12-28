@@ -1,17 +1,14 @@
 use std::cell::RefCell;
-use std::ops::Add;
+use std::collections::HashSet;
+use std::ops::{Add, Div, Mul, Neg, Sub};
 use std::rc::Rc;
-use std::result;
 
 #[derive(Debug, PartialEq)]
 pub enum OP {
     NONE,
     ADD,
-    SUB,
     MUL,
-    NEG,
-    POW,
-    DIV,
+    POW(f64),
     EXP,
     TANH,
 }
@@ -58,35 +55,88 @@ impl Value {
     pub fn backward(&self) {
         let topo: Vec<Value> = build_topo(self.clone());
 
+        for node in &topo {
+            node.0.borrow_mut().grad = 0.0;
+        }
+
         self.0.borrow_mut().grad = 1.0;
 
-        let out = self.0.borrow();
-
         for node in topo.iter().rev() {
+            let out = node.0.borrow();
+
             match out.op {
                 OP::ADD => {
                     out.prev[0].0.borrow_mut().grad += 1.0 * out.grad;
                     out.prev[1].0.borrow_mut().grad += 1.0 * out.grad;
                 }
+                OP::MUL => {
+                    let mut selfv = out.prev[0].0.borrow_mut();
+                    let mut otherv = out.prev[1].0.borrow_mut();
+
+                    selfv.grad += otherv.data * out.grad;
+                    otherv.grad += selfv.data * out.grad;
+                }
+                OP::POW(deg) => {
+                    let mut selfv = out.prev[0].0.borrow_mut();
+
+                    selfv.grad += deg * (selfv.data.powf(deg - 1.0)) * out.grad
+                }
+                OP::EXP => {
+                    let mut selfv = out.prev[0].0.borrow_mut();
+
+                    selfv.grad += out.data * out.grad
+                }
+                OP::NONE => {}
                 _ => {
                     todo!()
                 }
             }
         }
     }
+
+    pub fn pow(self, deg: f64) -> Value {
+        Value::new(
+            self.data().powf(deg),
+            vec![self.clone()],
+            OP::POW(deg),
+            None,
+        )
+    }
+
+    pub fn exp(self) -> Value {
+        Value::new(f64::exp(self.data()), vec![self.clone()], OP::EXP, None)
+    }
+
+    pub fn tanh(self) -> Value {
+        ((Value::new_data(2.0) * self.clone()).exp() - Value::new_data(1.0))
+            / ((Value::new_data(2.0) * self).exp() + Value::new_data(1.0))
+    }
+
+    pub fn reLU(self) -> Value {
+        if self.data() > 0.0 {
+            self
+        } else {
+            Value::new_data(0.0)
+        }
+    }
 }
 
 fn build_topo(v: Value) -> Vec<Value> {
     let mut topo: Vec<Value> = vec![];
-    let mut visited = vec![];
+    let mut visited = HashSet::new();
 
-    if !visited.contains(&v) {
-        visited.push(v.clone());
-        for child in &v.clone().0.borrow().prev {
-            topo.extend(build_topo(child.clone()));
+    fn visit(v: &Value, topo: &mut Vec<Value>, visited: &mut HashSet<*const RefCell<ValueData>>) {
+        if !visited.insert(Rc::as_ptr(&v.0)) {
+            return;
+        }
+
+        for child in &v.0.borrow().prev {
+            visit(child, topo, visited);
         }
         topo.push(v.clone());
     }
+
+    visit(&v, &mut topo, &mut visited);
 
     topo
 }
@@ -96,10 +146,47 @@ impl Add for Value {
 
     fn add(self, rhs: Self) -> Self::Output {
         Value::new(
-            self.0.borrow().data + self.0.borrow().data,
+            self.0.borrow().data + rhs.0.borrow().data,
             vec![self.clone(), rhs.clone()],
             OP::ADD,
             None,
         )
+    }
+}
+
+impl Mul for Value {
+    type Output = Self;
+
+    fn mul(self, rhs: Self) -> Self::Output {
+        Value::new(
+            self.data() * rhs.data(),
+            vec![self.clone(), rhs.clone()],
+            OP::MUL,
+            None,
+        )
+    }
+}
+
+impl Neg for Value {
+    type Output = Self;
+
+    fn neg(self) -> Self::Output {
+        self * Value::new_data(-1.0)
+    }
+}
+
+impl Sub for Value {
+    type Output = Self;
+
+    fn sub(self, rhs: Self) -> Self::Output {
+        self + (-rhs)
+    }
+}
+
+impl Div for Value {
+    type Output = Self;
+
+    fn div(self, rhs: Self) -> Self::Output {
+        self * (rhs.pow(-1.0))
     }
 }
