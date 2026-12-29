@@ -21,7 +21,7 @@ impl MLP {
 
     pub fn call(&self, input: Vec<Value>) -> Vec<Value> {
         let mut out: Vec<Value> = input;
-        for layer in self.layers.clone() {
+        for layer in &self.layers {
             out = layer.call(out);
         }
 
@@ -30,7 +30,7 @@ impl MLP {
 
     pub fn parameters(&self) -> Vec<Value> {
         let mut out = vec![];
-        for layer in self.layers.clone() {
+        for layer in &self.layers {
             out.extend(layer.parameters());
         }
         out

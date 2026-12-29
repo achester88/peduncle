@@ -24,7 +24,7 @@ impl Layer {
 
     pub fn call(&self, input: Vec<Value>) -> Vec<Value> {
         let mut out: Vec<Value> = vec![];
-        for i in 0..input.len() {
+        for i in 0..self.neurons.len() {
             out.push(self.neurons[i].call(input.clone()))
         }
 
@@ -33,7 +33,7 @@ impl Layer {
 
     pub fn parameters(&self) -> Vec<Value> {
         let mut out = vec![];
-        for n in self.neurons.clone() {
+        for n in &self.neurons {
             out.extend(n.parameters());
         }
         out

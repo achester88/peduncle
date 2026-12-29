@@ -59,6 +59,10 @@ impl Value {
         self.0.borrow().data
     }
 
+    pub fn update_data(&mut self, val: f64) {
+        self.0.borrow_mut().data = val;
+    }
+
     pub fn grad(&self) -> f64 {
         self.0.borrow().grad
     }
